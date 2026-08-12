@@ -28,7 +28,7 @@ yourself with one search. Fully reversible until that moment.
 
 This is a **personal, self-hosted tool** — you run it, pointed at your own
 Gmail, with your own free Google Cloud credentials.
-[Why?](docs/google-setup.md)
+[How?](docs/google-setup.md)
 
 ### Requirements
 
