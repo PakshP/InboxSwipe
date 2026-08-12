@@ -33,4 +33,10 @@ db.exec(`
   );
 `);
 
+const cols = db.prepare(`PRAGMA table_info(messages)`).all().map(c => c.name);
+if (!cols.includes('sender_email')) {
+    db.exec(`ALTER TABLE messages ADD COLUMN sender_email TEXT`);
+}
+db.exec(`CREATE INDEX IF NOT EXISTS idx_sender ON messages (sender_email)`);
+
 module.exports = db;

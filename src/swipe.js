@@ -38,10 +38,12 @@ async function ensureLabels(gmail) {
 
 function nextCards(limit = 10) {
     return db.prepare(`
-    SELECT id, from_addr, subject, snippet, internal_date, list_unsubscribe
-    FROM messages
-    WHERE decision IS NULL
-    ORDER BY internal_date DESC
+    SELECT m.id, m.from_addr, m.subject, m.snippet, m.internal_date, m.list_unsubscribe,
+      (SELECT COUNT(*) FROM messages x WHERE x.sender_email = m.sender_email AND x.decision = 'unsub') AS senderUnsubCount,
+      (SELECT COUNT(*) FROM messages x WHERE x.sender_email = m.sender_email) AS senderTotal
+    FROM messages m
+    WHERE m.decision IS NULL
+    ORDER BY m.internal_date DESC
     LIMIT ?
   `).all(limit);
 }

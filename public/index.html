@@ -64,6 +64,8 @@
     <div class="from">${esc(m.from_addr)}</div>
     <div class="subject">${esc(m.subject) || '(no subject)'}</div>
     <div class="snippet">${esc(m.snippet)}</div>
+    ${m.senderUnsubCount > 0 ? `<div class="unsub" style="color:#b00; font-weight:bold;">already marked unsub for this sender (${m.senderUnsubCount})</div>` : ''}
+    <div class="unsub" style="color:#888;">this sender: ${m.senderTotal} emails total</div>
     ${m.list_unsubscribe ? '<div class="unsub">has unsubscribe link</div>' : ''}`;
     }
 
