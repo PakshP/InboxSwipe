@@ -32,18 +32,29 @@ Gmail, with your own free Google Cloud credentials.
 
 ### Requirements
 
-- Node.js 20+
+- Docker (or Node.js 20+ to run without it)
 - A Google account and 15 minutes for [Google Cloud setup](docs/google-setup.md)
 
-### Run
+### Run (Docker)
 
 ```bash
 git clone https://github.com/PakshP/InboxSwipe.git
 cd InboxSwipe
-npm install
 cp .env.example .env    # fill in your Google credentials
-node src/server.js
+docker compose up -d
 ```
+
+### Run (without Docker)
+
+Requires Node.js 20+:
+
+```bash
+npm install
+cp .env.example .env
+npm start
+```
+
+### First-time setup
 
 Then from the machine running it (or through an SSH tunnel —
 `ssh -L 3000:localhost:3000 user@server`):
@@ -55,6 +66,11 @@ Then from the machine running it (or through an SSH tunnel —
 
 After the first login, daily use works from any device that can reach the
 server — the OAuth redirect only matters for the login step.
+
+### Access from anywhere
+
+Want to use your instance away from home (and reconnect Gmail from your
+phone)? See [docs/public-hosting.md](docs/public-hosting.md).
 
 ### Keyboard shortcuts
 
