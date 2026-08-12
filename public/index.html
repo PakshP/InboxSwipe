@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>InboxSwipe</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 20px auto; padding: 0 12px; }
+        #card { border: 1px solid #ccc; border-radius: 8px; padding: 16px; min-height: 180px; }
+        #card .date { font-size: 12px; color: #777; }
+        #card .from { font-weight: bold; margin: 6px 0; word-break: break-word; }
+        #card .subject { font-size: 17px; margin-bottom: 8px; word-break: break-word; }
+        #card .snippet { font-size: 14px; color: #444; line-height: 1.5; }
+        #card .unsub { font-size: 12px; color: #b60; margin-top: 8px; }
+        #buttons { display: flex; gap: 8px; margin-top: 12px; }
+        #buttons button { flex: 1; padding: 12px; font-size: 15px; cursor: pointer; }
+        #hint { font-size: 12px; color: #888; margin-top: 10px; }
+        #done { display: none; padding: 40px 0; text-align: center; color: #555; }
+    </style>
+</head>
+<body>
+<div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
+    <span id="stats" style="font-size:13px; color:#555;">–</span>
+    <button id="syncBtn" onclick="syncNow()" style="margin-left:auto; padding:6px 12px; font-size:13px; cursor:pointer;">Sync</button>
+</div>
+
+<div id="card"></div>
+<div id="done">All caught up.</div>
+
+<div id="buttons">
+    <button onclick="undo()">Undo</button>
+    <button onclick="commit('keep')">Keep</button>
+    <button onclick="commit('unsub')">Unsub</button>
+    <button onclick="commit('delete')">Delete</button>
+</div>
+<div id="hint">← keep · → delete · ↓ unsub · U undo</div>
+
+<script>
+    let queue = [];
+    let stats = null;
+    let busy = false;
+
+    const esc = s => (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fmtDate = ms => new Date(+ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+    async function api(path, opts) {
+        const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+        return r.json();
+    }
+
+    function render() {
+        const card = document.getElementById('card');
+        const done = document.getElementById('done');
+        if (!queue.length) {
+            card.style.display = 'none';
+            done.style.display = 'block';
+            return;
+        }
+        card.style.display = 'block';
+        done.style.display = 'none';
+        const m = queue[0];
+        card.innerHTML = `
+    <div class="date">${fmtDate(m.internal_date)}</div>
+    <div class="from">${esc(m.from_addr)}</div>
+    <div class="subject">${esc(m.subject) || '(no subject)'}</div>
+    <div class="snippet">${esc(m.snippet)}</div>
+    ${m.list_unsubscribe ? '<div class="unsub">has unsubscribe link</div>' : ''}`;
+    }
+
+    function updateStats() {
+        if (!stats) return;
+        document.getElementById('stats').textContent =
+            `${stats.decided || 0} / ${stats.total || 0} decided · kept ${stats.kept || 0} · delete ${stats.deleted || 0} · unsub ${stats.unsubbed || 0}`;
+    }
+
+    async function loadMore() {
+        const d = await api('/api/next');
+        stats = d.stats; updateStats();
+        const have = new Set(queue.map(m => m.id));
+        for (const m of d.cards) if (!have.has(m.id)) queue.push(m);
+        render();
+    }
+
+    async function commit(decision) {
+        if (busy || !queue.length) return;
+        busy = true;
+        const m = queue.shift();
+        render();
+        const d = await api('/api/swipe', { method: 'POST', body: JSON.stringify({ id: m.id, decision }) });
+        if (d.stats) { stats = d.stats; updateStats(); }
+        busy = false;
+        if (queue.length < 5) loadMore();
+    }
+
+    async function undo() {
+        const d = await api('/api/undo', { method: 'POST' });
+        if (!d.undone) return;
+        queue = [];
+        await loadMore();
+    }
+
+    async function syncNow() {
+        const btn = document.getElementById('syncBtn');
+        btn.disabled = true;
+        const d = await api('/api/sync', { method: 'POST', body: JSON.stringify({}) });
+        if (d.error === 'sync_cooldown') {
+            btn.textContent = `Sync (${Math.ceil(d.retryInMinutes / 60)}h)`;
+            setTimeout(() => { btn.textContent = 'Sync'; btn.disabled = false; }, 3000);
+            return;
+        }
+        btn.textContent = 'Syncing…';
+        const poll = setInterval(async () => {
+            const s = await api('/api/sync/status');
+            if (!s.running) {
+                clearInterval(poll);
+                btn.textContent = 'Sync'; btn.disabled = false;
+                loadMore();
+            }
+        }, 2000);
+    }
+
+    document.addEventListener('keydown', e => {
+        if (e.repeat) return;
+        if (e.key === 'ArrowLeft') commit('keep');
+        if (e.key === 'ArrowRight') commit('delete');
+        if (e.key === 'ArrowDown') commit('unsub');
+        if (e.key === 'u' || e.key === 'U') undo();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && navigator.sendBeacon) {
+            navigator.sendBeacon('/api/flush');
+        }
+    });
+
+    loadMore();
+    setInterval(() => { if (!queue.length) loadMore(); }, 5000);
+</script>
+</body>
+</html>
