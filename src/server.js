@@ -12,6 +12,15 @@ app.use(express.json());
 app.use(express.static('public'));
 
 // GET
+app.get('/oauth/callback', async (req, res) => {
+    try {
+        await handleCallback(req.query.code);
+        res.redirect('/');
+    } catch (e) {
+        res.status(500).send(`OAuth failed: ${e.message}`);
+    }
+});
+
 app.get('/api/next', (req, res) => {
     res.json({ cards: swipe.nextCards(10), stats: swipe.stats() });
 });

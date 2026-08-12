@@ -107,6 +107,23 @@
         }
         #counts b { color: var(--text2); font-weight: 600; }
 
+        #reconnect {
+            display: none;
+            margin: 8px 20px; padding: 10px 14px;
+            background: color-mix(in srgb, var(--del) 12%, var(--card));
+            border: .5px solid var(--del);
+            border-radius: 12px;
+            font-size: 13px; color: var(--text2);
+            align-items: center; gap: 10px;
+        }
+        #reconnect button {
+            margin-left: auto; flex-shrink: 0;
+            padding: 6px 14px; border-radius: 8px; border: none;
+            background: var(--del); color: #fff;
+            font-size: 13px; font-weight: 600; cursor: pointer;
+            font-family: inherit;
+        }
+
         /* deck */
         #deck { flex: 1; position: relative; margin: 12px 20px 4px; touch-action: none; }
         .card {
@@ -222,6 +239,10 @@
     </button>
     <button id="syncBtn">Sync</button>
 </header>
+<div id="reconnect">
+    <span id="reconnectMsg">Gmail connection expired.</span>
+    <button onclick="location.href='/oauth/login'">Reconnect</button>
+</div>
 <div id="progressWrap"><div id="progressBar"></div></div>
 <div id="counts">
     <span><b id="cDecided">0</b>/<span id="cTotal">0</span></span>
@@ -427,6 +448,23 @@
         live = []; queue = [];
         loadMore();
     }
+
+    // connection
+    async function checkConnection() {
+        try {
+            const s = await api('/api/status');
+            const bar = document.getElementById('reconnect');
+            if (s.connected) { bar.style.display = 'none'; return; }
+            // token dead — explain the localhost constraint if they're not on it
+            const onLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
+            document.getElementById('reconnectMsg').textContent = onLocalhost
+                ? 'Gmail connection expired.'
+                : 'Gmail connection expired. Reconnect only works via localhost — open through your SSH tunnel first.';
+            bar.style.display = 'flex';
+        } catch {}
+    }
+    checkConnection();
+    setInterval(checkConnection, 5 * 60 * 1000);
 
     // drag
     function attachDrag(el) {
