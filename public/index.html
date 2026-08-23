@@ -60,11 +60,13 @@
         #syncBtn {
             margin-left: auto;
             font-size: 13px; font-weight: 500;
-            color: var(--keep);
+            color: var(--text2);
             background: none; border: none; cursor: pointer;
             padding: 6px 10px; border-radius: 8px;
             font-family: inherit;
         }
+        #syncBtn.ok { color: var(--keep); }
+        #syncBtn.err { color: var(--del); }
         #syncBtn:disabled { color: var(--muted); }
 
         #themeSwitch {
@@ -487,11 +489,20 @@
     let toastTimer = null, toastExceptId = null;
 
     function showSweepToast(n, exceptId) {
+        document.getElementById('toastBtn').style.display = '';
         toastExceptId = exceptId;
         document.getElementById('toastMsg').textContent = `Delete ${n} more email${n === 1 ? '' : 's'} from this sender?`;
         document.getElementById('toast').classList.add('show');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(hideToast, 6000);
+    }
+    function showInfoToast(msg) {
+        toastExceptId = null;
+        document.getElementById('toastMsg').textContent = msg;
+        document.getElementById('toastBtn').style.display = 'none';
+        document.getElementById('toast').classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(hideToast, 4000);
     }
 
     function hideToast() {
@@ -580,23 +591,47 @@
     }
 
     // sync
+    async function rebuildStack() {
+        live.forEach(el => el.remove());
+        live = []; queue = [];
+        await loadMore();
+    }
     async function syncNow() {
         const btn = document.getElementById('syncBtn');
         btn.disabled = true;
+        btn.classList.remove('ok', 'err');
+
+        const before = stats ? stats.total : 0;
         const d = await api('/api/sync', { method: 'POST', body: JSON.stringify({}) });
+
         if (d.error === 'sync_cooldown') {
             btn.textContent = `Synced (${Math.ceil(d.retryInMinutes / 60)}h)`;
             setTimeout(() => { btn.textContent = 'Sync'; btn.disabled = false; }, 2500);
             return;
         }
+
         btn.textContent = 'Syncing…';
         const poll = setInterval(async () => {
             const s = await api('/api/sync/status');
-            if (!s.running) {
-                clearInterval(poll);
-                btn.textContent = 'Sync'; btn.disabled = false;
-                loadMore();
+            if (s.running) return;
+            clearInterval(poll);
+            btn.disabled = false;
+
+            if (s.error) {
+                btn.textContent = 'Sync failed';
+                btn.classList.add('err');
+                showInfoToast(`Sync failed: ${s.error.slice(0, 80)}`);
+            } else {
+                await rebuildStack();
+                const added = (stats ? stats.total : 0) - before;
+                const failedNote = s.failed ? ` (${s.failed} fetch failures)` : '';
+                btn.textContent = '✓ Synced';
+                btn.classList.add('ok');
+                showInfoToast(
+                    (added > 0 ? `Sync complete — ${added} new email${added === 1 ? '' : 's'}` : 'Sync complete — no new mail') + failedNote
+                );
             }
+            setTimeout(() => { btn.textContent = 'Sync'; btn.classList.remove('ok', 'err'); }, 4000);
         }, 2000);
     }
     document.getElementById('syncBtn').onclick = syncNow;

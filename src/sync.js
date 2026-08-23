@@ -1,6 +1,7 @@
 const { google } = require('googleapis');
 const db = require('./db');
 const { getAuthedClient } = require('./auth');
+const { extractEmail } = require('./sender');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -50,40 +51,58 @@ async function runSync() {
         state.total = profile.data.messagesTotal;
         state.fetched = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
 
-        let pageToken = db.prepare("SELECT value FROM meta WHERE key = 'sync_page_token'").get()?.value || undefined;
+        const fullSyncDone = db.prepare("SELECT value FROM meta WHERE key='full_sync_done'").get()?.value === '1';
+        // resume token is ONLY for continuing an interrupted initial sync
+        let pageToken = fullSyncDone
+            ? undefined
+            : (db.prepare("SELECT value FROM meta WHERE key='sync_page_token'").get()?.value || undefined);
 
         while (true) {
-            const { data } = await gmail.users.messages.list({
-                userId: 'me',
-                maxResults: 100,
-                pageToken,
-            });
+            const { data } = await gmail.users.messages.list({ userId: 'me', maxResults: 100, pageToken });
             const listed = (data.messages || []).map(m => m.id);
-            const known = db.prepare(
-                `SELECT id FROM messages WHERE id IN (${listed.map(() => '?').join(',')})`
-            ).all(...listed).map(r => r.id);
-            const knownSet = new Set(known);
-            const ids = listed.filter(id => !knownSet.has(id));
-            if (ids.length === 0 && listed.length === 0) break;
-
-            // fetch metadata in chunks of 20 concurrent requests
-            const rows = [];
-            for (let i = 0; i < ids.length; i += 10) {
-                const chunk = ids.slice(i, i + 10);
-                const settled = await Promise.allSettled(chunk.map(id => fetchMetaRetry(gmail, id)));
-                for (const s of settled) if (s.status === 'fulfilled') rows.push(s.value);
-                await sleep(1500); // 10 msgs / 1.5s ≈ 400/min ≈ 2000 units/min
+            let ids = [];
+            if (listed.length) {
+                const known = new Set(
+                    db.prepare(`SELECT id FROM messages WHERE id IN (${listed.map(() => '?').join(',')})`)
+                        .all(...listed).map(r => r.id)
+                );
+                ids = listed.filter(id => !known.has(id));
             }
-            insertMany(rows);
-            state.fetched = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
+
+            if (ids.length) {
+                const rows = [];
+                for (let i = 0; i < ids.length; i += 10) {
+                    const chunk = ids.slice(i, i + 10);
+                    const settled = await Promise.allSettled(chunk.map(id => fetchMetaRetry(gmail, id)));
+                    for (const s of settled) {
+                        if (s.status === 'fulfilled') rows.push(s.value);
+                        else {
+                            state.failed = (state.failed || 0) + 1;
+                            if (state.failed <= 3) console.error('fetch failed:', s.reason && s.reason.message);
+                        }
+                    }
+                    await sleep(1500);
+                }
+                insertMany(rows);
+                state.fetched = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
+            }
 
             pageToken = data.nextPageToken;
-            db.prepare(`
-        INSERT INTO meta (key, value) VALUES ('sync_page_token', ?)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value
-      `).run(pageToken || '');
+
+            // incremental fast path: initial sync already complete and this whole page
+            // was known -> everything older is known too, stop
+            if (fullSyncDone && listed.length && ids.length === 0) break;
+
+            if (!fullSyncDone) {
+                db.prepare(`INSERT INTO meta (key,value) VALUES ('sync_page_token',?)
+                    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(pageToken || '');
+            }
             if (!pageToken) break;
         }
+
+        db.prepare(`INSERT INTO meta (key,value) VALUES ('full_sync_done','1')
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run();
+        db.prepare(`DELETE FROM meta WHERE key='sync_page_token'`).run();
         state.done = true;
     } catch (e) {
         state.error = e.message;
