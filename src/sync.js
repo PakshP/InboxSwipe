@@ -13,8 +13,8 @@ function getHeader(headers, name) {
 }
 
 const insert = db.prepare(`
-    INSERT OR IGNORE INTO messages (id, thread_id, from_addr, subject, snippet, internal_date, list_unsubscribe, sender_email)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT OR IGNORE INTO messages (id, from_addr, subject, snippet, internal_date, list_unsubscribe, sender_email)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
 `);
 const insertMany = db.transaction(rows => rows.forEach(r => insert.run(...r)));
 
@@ -29,7 +29,6 @@ async function fetchMeta(gmail, id) {
     const from = getHeader(h, 'From');
     return [
         data.id,
-        data.threadId,
         from,
         getHeader(h, 'Subject'),
         data.snippet || '',

@@ -18,11 +18,29 @@ yourself with one search. Fully reversible until that moment.
 
 - Syncs metadata for **all** your mail (newest first) into a local SQLite
   database — sender, subject, snippet, date. Message bodies never leave Gmail.
-- You swipe. Decisions are stored locally and flushed to Gmail as labels
-  in batches.
-- In Gmail: search `label:Swipe/Delete` → select all → delete. Done.
-- Undo any decision. Sender-level stats warn you when you've already
-  marked a sender for unsubscribe.
+- You swipe. Decisions are stored locally and flushed to Gmail as labels in
+  batches — instant swipes, no waiting on the API.
+- **Unsubscribe a sender once, sweep the rest**: after marking an email
+  unsubscribe, one tap deletes every remaining email from that sender
+  (keeping the unsubscribed one as your audit copy). Cards from senders you've
+  already unsubscribed show a sweep button too.
+- **Undo anything** — single swipes and full sweeps revert as one action,
+  including labels already pushed to Gmail.
+- Sender-aware cards: every card shows how many emails that sender has in
+  your mailbox and warns if you've already unsubscribed from them.
+- When you reach the end, pending labels flush automatically and you get a
+  recap. In Gmail: search `label:Swipe/Delete` → select all → delete. Done.
+- Light and dark themes — follows your system, or toggle manually.
+
+### Syncing
+
+The first sync walks your entire mailbox and takes a while on large ones
+(~1 hour per 25k messages, due to Gmail API quotas) — it's resumable and
+runs in the background. Every sync after that is incremental and takes
+seconds. The in-app Sync button is limited to once per 24 hours; new mail
+is picked up from the top of your mailbox and appears at the front of the
+deck. If any messages fail to fetch during a sync, the app tells you
+rather than pretending the sync was clean.
 
 ## Self-hosting
 
@@ -74,7 +92,7 @@ phone)? See [docs/public-hosting.md](docs/public-hosting.md).
 
 ### Keyboard shortcuts
 
-`←` keep · `→` delete · `↓` unsubscribe · `U` undo
+`←` keep · `→` delete · `↓` unsubscribe · `U` undo · `Enter` confirm sweep
 
 ## Privacy
 
@@ -82,6 +100,14 @@ phone)? See [docs/public-hosting.md](docs/public-hosting.md).
 - Talks exclusively to Google's Gmail API — no third-party services,
   no telemetry
 - Your OAuth credentials and token live in `.env` / local DB, gitignored
+
+## Data
+
+Everything lives in one SQLite file (`data/app.db`): message metadata,
+your decisions, and your OAuth refresh token. Decided messages are kept
+(they power undo, sender statistics, and instant re-syncs) — the file for
+a 27,000-message mailbox is ~30MB. Delete `data/` and the app starts
+fresh; revoke access anytime at myaccount.google.com/permissions.
 
 ## License
 

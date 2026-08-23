@@ -3,6 +3,7 @@ const path = require('path');
 
 const db = new Database(path.join(__dirname, '..', 'data', 'app.db'));
 db.pragma('journal_mode = WAL');
+db.pragma('wal_checkpoint(TRUNCATE)');
 
 db.exec(`
     CREATE TABLE IF NOT EXISTS tokens (
@@ -40,6 +41,9 @@ if (!cols.includes('sender_email')) {
 }
 if (!cols.includes('batch_id')) {
     db.exec(`ALTER TABLE messages ADD COLUMN batch_id TEXT`);
+}
+if (cols.includes('thread_id')) {
+    db.exec(`ALTER TABLE messages DROP COLUMN thread_id`);
 }
 db.exec(`CREATE INDEX IF NOT EXISTS idx_sender ON messages (sender_email)`);
 db.exec(`CREATE INDEX IF NOT EXISTS idx_batch ON messages (batch_id)`);

@@ -179,6 +179,14 @@
         }
         #empty .big { font-size: 44px; }
         #empty .t { font-size: 16px; font-weight: 600; color: var(--text2); }
+        #emptyRecap { font-size: 13px; }
+        #emptyFlush { font-size: 12px; color: var(--keep); }
+        #emptySync {
+            margin-top: 6px; padding: 9px 18px; border-radius: 10px;
+            border: .5px solid var(--line); background: var(--card);
+            color: var(--keep); font-size: 14px; font-weight: 600;
+            cursor: pointer; font-family: inherit; box-shadow: var(--shadow);
+        }
 
         /* controls */
         #controls {
@@ -284,8 +292,10 @@
 <div id="deck">
     <div id="empty">
         <div class="big">🎉</div>
-        <div class="t">All caught up</div>
-        <div>New mail appears after a sync</div>
+        <div class="t">You're all caught up</div>
+        <div id="emptyRecap"></div>
+        <div id="emptyFlush"></div>
+        <button id="emptySync">Check for new mail</button>
     </div>
 </div>
 
@@ -401,7 +411,9 @@
                 el.style.opacity = i > 2 ? 0 : 1;
             }
         });
-        empty.style.display = (live.length === 0 && queue.length === 0) ? 'flex' : 'none';
+        const isEmpty = live.length === 0 && queue.length === 0;
+        empty.style.display = isEmpty ? 'flex' : 'none';
+        if (isEmpty) onDeckEmpty(); else finishedOnce = false;
     }
 
     function fillStack() {
@@ -591,6 +603,23 @@
     }
 
     // sync
+    document.getElementById('emptySync').onclick = () => syncNow();
+
+    let finishedOnce = false;
+    async function onDeckEmpty() {
+        if (stats) {
+            document.getElementById('emptyRecap').textContent =
+                `${stats.decided} of ${stats.total} decided · ✓ ${stats.kept} kept · 🗑 ${stats.deleted} to delete · ⊘ ${stats.unsubbed} unsubscribed`;
+        }
+        if (!finishedOnce) {
+            finishedOnce = true;
+            const d = await api('/api/flush', { method: 'POST' });
+            if (d.pushed > 0) {
+                document.getElementById('emptyFlush').textContent =
+                    `${d.pushed} label${d.pushed === 1 ? '' : 's'} pushed — Gmail is ready: search label:Swipe/Delete`;
+            }
+        }
+    }
     async function rebuildStack() {
         live.forEach(el => el.remove());
         live = []; queue = [];
@@ -658,7 +687,9 @@
     });
 
     loadMore();
-    setInterval(() => { if (!live.length && !queue.length) loadMore(); }, 5000);
+    setInterval(() => {
+        if (document.visibilityState === 'visible' && !live.length && !queue.length) loadMore();
+    }, 15000);
 </script>
 </body>
 </html>

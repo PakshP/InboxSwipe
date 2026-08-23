@@ -32,6 +32,7 @@ never touches anyone else's infrastructure.
 
 - **Refresh tokens expire every 7 days.** You'll re-do the Google login weekly
   (two clicks — your Google session persists).
+  - The app shows a Reconnect banner when this happens — reconnecting takes two clicks.
 - The login shows a **"Google hasn't verified this app"** warning. This is
   expected — it's *your* app. Click **Advanced → Go to (your app name)**.
 - Max 100 test users, which doesn't matter for personal use.
