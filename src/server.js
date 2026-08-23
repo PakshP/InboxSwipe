@@ -72,21 +72,30 @@ app.post('/api/swipe', (req, res) => {
     try {
         const ok = swipe.decide(id, decision);
         const s = swipe.stats();
-        res.json({ ok, stats: s });
-        // auto-flush every 50 pending — fire and forget
+        const info = ok && decision === 'unsub' ? swipe.senderInfo(id) : null;
+        res.json({ ok, stats: s, sweepOffer: info && info.undecided > 0 ? info : null });
         if (s.pendingFlush >= 50) swipe.flush().catch(e => console.error('flush:', e.message));
     } catch (e) {
         res.status(400).json({ error: e.message });
     }
 });
 
+app.post('/api/sweep', (req, res) => {
+    const { exceptId, includeSelf } = req.body;
+    const r = swipe.sweepSender(exceptId, includeSelf === true);
+    const s = swipe.stats();
+    res.json({ ...r, stats: s });
+    if (s.pendingFlush >= 50) swipe.flush().catch(e => console.error('flush:', e.message));
+});
+
 app.post('/api/undo', async (req, res) => {
-    const last = swipe.undo();
-    if (!last) return res.json({ undone: null });
-    if (last.synced && last.decision !== 'keep') {
-        swipe.removeLabel(last.id, last.decision).catch(e => console.error('unlabel:', e.message));
+    const rows = swipe.undo();
+    if (!rows) return res.json({ undone: null });
+    const syncedRows = rows.filter(r => r.synced && r.decision !== 'keep');
+    if (syncedRows.length) {
+        swipe.removeLabelsBatch(syncedRows).catch(e => console.error('unlabel:', e.message));
     }
-    res.json({ undone: last.id });
+    res.json({ undone: rows.length });
 });
 
 app.post('/api/flush', async (req, res) => {

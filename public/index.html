@@ -124,6 +124,7 @@
             font-family: inherit;
         }
 
+
         /* deck */
         #deck { flex: 1; position: relative; margin: 12px 20px 4px; touch-action: none; }
         .card {
@@ -208,6 +209,33 @@
         .ctl:has(#btnKeep) span { color: var(--keep); }
         .ctl:has(#btnDel) span { color: var(--del); }
         .ctl:has(#btnUnsub) span { color: var(--unsub); }
+        #toast {
+            position: fixed; left: 50%; bottom: 150px;
+            transform: translate(-50%, 20px);
+            display: flex; align-items: center; gap: 12px;
+            background: var(--card); border: .5px solid var(--line);
+            box-shadow: var(--shadow); border-radius: 14px;
+            padding: 12px 16px; font-size: 13px; color: var(--text2);
+            opacity: 0; pointer-events: none;
+            transition: opacity .2s, transform .2s;
+            z-index: 500; max-width: 90%;
+        }
+        #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+        #toastBtn {
+            flex-shrink: 0; border: none; cursor: pointer;
+            background: var(--del); color: #fff;
+            font-size: 13px; font-weight: 600;
+            padding: 7px 14px; border-radius: 9px; font-family: inherit;
+        }
+        .sweepBtn {
+            align-self: flex-start;
+            border: .5px solid var(--del); cursor: pointer;
+            background: color-mix(in srgb, var(--del) 12%, var(--card));
+            color: var(--del);
+            font-size: 12px; font-weight: 600;
+            padding: 6px 12px; border-radius: 9px; font-family: inherit;
+            margin-top: 2px;
+        }
 
         #hint {
             text-align: center; font-size: 11px; color: var(--muted);
@@ -257,6 +285,11 @@
         <div class="t">All caught up</div>
         <div>New mail appears after a sync</div>
     </div>
+</div>
+
+<div id="toast">
+    <span id="toastMsg"></span>
+    <button id="toastBtn">Delete All</button>
 </div>
 
 <div id="controls">
@@ -346,7 +379,7 @@
 <div class="subject">${esc(m.subject) || '(no subject)'}</div>
 <div class="snippet">${esc(m.snippet)}</div>
 <div class="meta">
-  ${m.senderUnsubCount > 0 ? `<span class="tag-warn">⊘ already marked unsub for this sender (${m.senderUnsubCount})</span>` : ''}
+  ${m.senderUnsubCount > 0 ? `<button class="sweepBtn" data-id="${m.id}">🗑 Delete all ${m.senderUndecided} from this sender</button>` : ''}
   ${m.list_unsubscribe ? '<span class="tag-unsublink">↳ has unsubscribe link</span>' : ''}
   <span class="tag-count">${m.senderTotal} email${m.senderTotal === 1 ? '' : 's'} from this sender</span>
 </div>
@@ -438,6 +471,7 @@
 
         const d = await api('/api/swipe', { method: 'POST', body: JSON.stringify({ id, decision }) });
         if (d.stats) { stats = d.stats; updateHeader(); }
+        if (d.sweepOffer) showSweepToast(d.sweepOffer.undecided, id);
         if (queue.length < 5) loadMore();
     }
 
@@ -448,6 +482,45 @@
         live = []; queue = [];
         loadMore();
     }
+
+    //sweep
+    let toastTimer = null, toastExceptId = null;
+
+    function showSweepToast(n, exceptId) {
+        toastExceptId = exceptId;
+        document.getElementById('toastMsg').textContent = `Delete ${n} more email${n === 1 ? '' : 's'} from this sender?`;
+        document.getElementById('toast').classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(hideToast, 6000);
+    }
+
+    function hideToast() {
+        document.getElementById('toast').classList.remove('show');
+        toastExceptId = null;
+    }
+
+    async function runSweep(exceptId, includeSelf) {
+        const d = await api('/api/sweep', { method: 'POST', body: JSON.stringify({ exceptId, includeSelf }) });
+        if (d.stats) { stats = d.stats; updateHeader(); }
+        live.forEach(el => el.remove());
+        live = []; queue = [];
+        loadMore();
+    }
+
+    document.getElementById('toastBtn').onclick = () => {
+        const id = toastExceptId;
+        hideToast();
+        runSweep(id, false);
+    };
+
+    deck.addEventListener('pointerdown', e => {
+        if (e.target.closest('.sweepBtn')) e.stopPropagation();
+    }, true);
+
+    deck.addEventListener('click', e => {
+        const btn = e.target.closest('.sweepBtn');
+        if (btn) runSweep(btn.dataset.id, true);
+    });
 
     // connection
     async function checkConnection() {
@@ -540,6 +613,7 @@
         if (e.key === 'ArrowRight') commit('delete');
         if (e.key === 'ArrowDown')  commit('unsub');
         if (e.key === 'u' || e.key === 'U') undo();
+        if (e.key === 'Enter' && toastExceptId) document.getElementById('toastBtn').click();
     });
 
     document.addEventListener('visibilitychange', () => {
