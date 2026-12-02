@@ -263,6 +263,60 @@
             margin-right: 2px;
         }
         @media (pointer: coarse) { #hint { display: none; } }
+        @media (max-height: 600px) { #hint { display: none; } }
+        @media (max-width: 330px) { header h1 { display: none; } }
+
+        /* popout (desktop only) */
+        .iconBtn {
+            width: 30px; height: 30px; flex-shrink: 0;
+            border: none; border-radius: 8px; background: none; cursor: pointer;
+            display: none; align-items: center; justify-content: center;
+            color: var(--text2);
+        }
+        .iconBtn svg { width: 17px; height: 17px; stroke: currentColor; }
+        @media (hover: hover) and (pointer: fine) {
+            html:not(.popout) #popBtn { display: flex; }
+        }
+        html.popout.canpin #pinBtn { display: flex; }
+        #pinBtn[aria-pressed="true"] { color: var(--keep); }
+        #pinBtn[aria-pressed="true"] svg { fill: currentColor; }
+
+        #popped {
+            display: none; flex: 1;
+            flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+            padding: 20px; text-align: center; color: var(--muted); font-size: 13px;
+        }
+        #popped > svg { width: 40px; height: 40px; stroke: var(--muted); margin-bottom: 4px; }
+        #popped .t { font-size: 16px; font-weight: 600; color: var(--text2); }
+        #pinRow {
+            display: none; align-items: center; gap: 14px;
+            margin-top: 10px; padding: 10px 14px;
+            background: var(--card); border: .5px solid var(--line);
+            border-radius: 12px; box-shadow: var(--shadow);
+            font-size: 14px; font-weight: 500; color: var(--text2);
+        }
+        #pinRow.on { display: flex; }
+        .switch {
+            position: relative; width: 46px; height: 28px; flex-shrink: 0;
+            border: none; border-radius: 14px; cursor: pointer;
+            background: var(--line); transition: background .2s;
+        }
+        .switch::after {
+            content: ''; position: absolute; top: 2px; left: 2px;
+            width: 24px; height: 24px; border-radius: 50%;
+            background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+            transition: transform .2s;
+        }
+        .switch[aria-checked="true"] { background: var(--keep); }
+        .switch[aria-checked="true"]::after { transform: translateX(18px); }
+        #popBack {
+            margin-top: 6px; padding: 9px 18px; border-radius: 10px;
+            border: .5px solid var(--line); background: var(--card);
+            color: var(--keep); font-size: 14px; font-weight: 600;
+            cursor: pointer; font-family: inherit; box-shadow: var(--shadow);
+        }
+        body.popped #popped { display: flex; }
+        body.popped :is(#progressWrap, #counts, #deck, #controls, #hint, #syncBtn, #popBtn) { display: none !important; }
     </style>
 </head>
 <body>
@@ -276,6 +330,12 @@
         <span class="thumb"></span>
     </button>
     <button id="syncBtn">Sync</button>
+    <button id="popBtn" class="iconBtn" aria-label="Pop out" title="Pop out into a floating window">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
+    </button>
+    <button id="pinBtn" class="iconBtn" aria-label="Keep on top" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z"/></svg>
+    </button>
 </header>
 <div id="reconnect">
     <span id="reconnectMsg">Gmail connection expired.</span>
@@ -287,6 +347,17 @@
     <span style="color:var(--keep)">✓ <b id="cKept">0</b></span>
     <span style="color:var(--del)">✕ <b id="cDel">0</b></span>
     <span style="color:var(--unsub)">⊘ <b id="cUnsub">0</b></span>
+</div>
+
+<div id="popped">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
+    <div class="t">Popped out</div>
+    <div>InboxSwipe is running in its own window.</div>
+    <div id="pinRow">
+        <span>Keep on top</span>
+        <button id="pinSwitch" class="switch" role="switch" aria-checked="false" aria-label="Keep on top"></button>
+    </div>
+    <button id="popBack">Bring it back</button>
 </div>
 
 <div id="deck">
@@ -455,6 +526,7 @@
     };
 
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+    addEventListener('storage', e => { if (e.key === 'theme') applyTheme(); });
 
     async function loadMore() {
         const d = await api('/api/next');
@@ -672,7 +744,7 @@
     document.getElementById('btnUndo').onclick  = undo;
 
     document.addEventListener('keydown', e => {
-        if (e.repeat) return;
+        if (e.repeat || popWin) return;
         if (e.key === 'ArrowLeft')  commit('keep');
         if (e.key === 'ArrowRight') commit('delete');
         if (e.key === 'ArrowDown')  commit('unsub');
@@ -686,9 +758,116 @@
         }
     });
 
+    // popout — desktop only. "Keep on top" uses Document Picture-in-Picture
+    // (Chromium, secure context); otherwise it's a plain popup window.
+    // The popped-out window loads this same page with ?popout=pip|win.
+    const popParam = new URLSearchParams(location.search).get('popout');
+    const canPin = !popParam && 'documentPictureInPicture' in window;
+    let popWin = null, popMode = null, popPoll = null;
+
+    function setPopped(w, mode) {
+        popWin = w; popMode = mode;
+        document.body.classList.toggle('popped', !!w);
+        document.getElementById('pinSwitch').setAttribute('aria-checked', String(mode === 'pip'));
+        clearInterval(popPoll);
+        if (w) popPoll = setInterval(() => { if (popWin && popWin.closed) popClosed(popWin); }, 500);
+    }
+
+    function popClosed(w) {
+        if (w !== popWin) return;
+        setPopped(null, null);
+        rebuildStack();   // pick up whatever was decided in the popout
+    }
+
+    async function openPip() {
+        const pip = await documentPictureInPicture.requestWindow({ width: 380, height: 660 });
+        pip.popHost = window;
+        const d = pip.document;
+        d.title = 'InboxSwipe';
+        d.documentElement.style.height = '100%';
+        d.body.style.cssText = `margin:0;height:100%;overflow:hidden;background:${effectiveDark() ? '#000000' : '#f2f2f7'}`;
+        const f = d.createElement('iframe');
+        f.src = '/?popout=pip';
+        f.style.cssText = 'display:block;border:0;width:100%;height:100%';
+        f.onload = () => f.contentWindow.focus();
+        d.body.appendChild(f);
+        pip.addEventListener('pagehide', () => popClosed(pip));
+        return pip;
+    }
+
+    function openWin() {
+        let g = {};
+        try { g = JSON.parse(localStorage.getItem('popoutGeom')) || {}; } catch {}
+        const features = `popup,width=${g.w || 380},height=${g.h || 660}` +
+            (Number.isFinite(g.x) && Number.isFinite(g.y) ? `,left=${g.x},top=${g.y}` : '');
+        return window.open('/?popout=win', 'inboxswipe-popout', features);
+    }
+
+    // Opens (or switches to) the given mode. The new window is opened before the
+    // old one is closed so the click's user activation is still usable.
+    async function openPopout(mode) {
+        if (mode === 'pip' && !canPin) mode = 'win';
+        const old = popWin;
+        let w = null;
+        try { w = mode === 'pip' ? await openPip() : openWin(); } catch {}
+        if (!w) return false;
+        localStorage.setItem('popoutPin', mode === 'pip' ? '1' : '0');
+        setPopped(w, mode);
+        if (old && old !== w && !old.closed) old.close();
+        return true;
+    }
+
+    // called by the popout window (same origin)
+    window.popApi = {
+        canPin,
+        open: openPopout,
+        // a popup that outlived a reload of this tab re-attaches itself
+        adopt(w) { if (!popWin && !popParam) setPopped(w, 'win'); },
+    };
+
+    if (!popParam) {
+        document.getElementById('pinRow').classList.toggle('on', canPin);
+        document.getElementById('popBtn').onclick = async () => {
+            const pin = canPin && localStorage.getItem('popoutPin') !== '0';
+            if (!await openPopout(pin ? 'pip' : 'win')) showInfoToast('Could not open the popout — allow pop-ups for this site.');
+        };
+        document.getElementById('pinSwitch').onclick = async () => {
+            if (!await openPopout(popMode === 'pip' ? 'win' : 'pip')) showInfoToast('Could not switch — allow pop-ups for this site.');
+        };
+        document.getElementById('popBack').onclick = () => {
+            const w = popWin;
+            if (w && !w.closed) w.close();
+            popClosed(w);
+        };
+    } else {
+        document.documentElement.classList.add('popout');
+        const host = () => {
+            try {
+                const h = popParam === 'pip' ? parent.popHost : opener;
+                return h && !h.closed && h.popApi ? h : null;
+            } catch { return null; }
+        };
+        const pinned = popParam === 'pip';
+        const pinBtn = document.getElementById('pinBtn');
+        pinBtn.setAttribute('aria-pressed', String(pinned));
+        pinBtn.title = pinned ? 'On top — click to unpin' : 'Keep on top';
+        if (host()?.popApi.canPin) document.documentElement.classList.add('canpin');
+        pinBtn.onclick = async () => {
+            const h = host();
+            const ok = h && await h.popApi.open(pinned ? 'win' : 'pip');
+            if (!ok) showInfoToast('Couldn’t switch from here — use the “Keep on top” switch in the InboxSwipe tab.');
+        };
+        if (!pinned) {
+            setInterval(() => host()?.popApi.adopt(window), 1000);
+            addEventListener('pagehide', () => {
+                localStorage.setItem('popoutGeom', JSON.stringify({ w: innerWidth, h: innerHeight, x: screenX, y: screenY }));
+            });
+        }
+    }
+
     loadMore();
     setInterval(() => {
-        if (document.visibilityState === 'visible' && !live.length && !queue.length) loadMore();
+        if (document.visibilityState === 'visible' && !popWin && !live.length && !queue.length) loadMore();
     }, 15000);
 </script>
 </body>

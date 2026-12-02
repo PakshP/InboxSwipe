@@ -31,6 +31,8 @@ yourself with one search. Fully reversible until that moment.
 - When you reach the end, pending labels flush automatically and you get a
   recap. In Gmail: search `label:Swipe/Delete` → select all → delete. Done.
 - Light and dark themes — follows your system, or toggle manually.
+- **Pop-out mode** on desktop — triage in a small floating window that can
+  stay on top of everything else. See [Pop-out window](#pop-out-window).
 
 ### Syncing
 
@@ -41,6 +43,24 @@ seconds. The in-app Sync button is limited to once per 24 hours; new mail
 is picked up from the top of your mailbox and appears at the front of the
 deck. If any messages fail to fetch during a sync, the app tells you
 rather than pretending the sync was clean.
+
+### Pop-out window
+
+On a desktop browser, the pop-out button next to **Sync** moves the deck
+into its own small window that you can drag anywhere and resize — handy for
+clearing mail alongside other work. The original tab shows a placeholder
+while it's popped out; close the window (or click **Bring it back**) and
+the deck returns, caught up with everything you decided.
+
+- **Keep on top** pins the window above all your other windows. Toggle it
+  with the pin button in the pop-out, or the switch in the original tab.
+  Your choice is remembered.
+- Unpinned, it's a regular window that remembers its size and position.
+- Keep-on-top needs Chrome or Edge, and the app opened on `localhost` or
+  over HTTPS. Elsewhere (Firefox, Safari, plain-HTTP LAN addresses) you
+  still get the regular pop-out window, without the pin option.
+- A pinned window closes with the original tab; an unpinned one keeps
+  working on its own.
 
 ## Self-hosting
 
